@@ -34,6 +34,9 @@ mod helpers;
 #[cfg(feature = "template-tools")]
 mod sync;
 mod validate;
+mod vault_skeleton;
+
+use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use rustbase_xtask::cli::{self, LibCommand};
@@ -148,6 +151,27 @@ enum XCommand {
         /// The `last-synced` SHA from `.template-sync.toml`
         last_synced: String,
     },
+    /// Build a new KeePassXC vault of empty entries for a bombyx
+    /// project, under a random passphrase that must be changed on
+    /// first use (the `/vault-skeleton` command writes the spec)
+    VaultSkeleton {
+        /// Spec file: one `NAME = Group/Entry | note` per line
+        #[arg(long)]
+        spec: PathBuf,
+        /// Path of the new vault; refused if something is there
+        #[arg(long)]
+        database: PathBuf,
+        /// Project name, stored as the vault's name
+        #[arg(long)]
+        name: String,
+        /// Entry to hold the repository deploy key
+        #[arg(long)]
+        deploy_key: Option<String>,
+        /// Generate an ed25519 key pair and attach the private key
+        /// to the `--deploy-key` entry
+        #[arg(long, requires = "deploy_key")]
+        generate_deploy_key: bool,
+    },
 }
 
 fn main() {
@@ -199,6 +223,19 @@ fn main() {
         XCommand::SyncCandidates { last_synced } => {
             sync::sync_candidates(&last_synced)
         }
+        XCommand::VaultSkeleton {
+            spec,
+            database,
+            name,
+            deploy_key,
+            generate_deploy_key,
+        } => vault_skeleton::vault_skeleton(&vault_skeleton::Request {
+            spec: &spec,
+            database: &database,
+            name: &name,
+            deploy_key: deploy_key.as_deref(),
+            generate_key: generate_deploy_key,
+        }),
     };
 
     if let Err(e) = result {

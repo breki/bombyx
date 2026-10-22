@@ -143,6 +143,7 @@ cargo xtask feedback-add --section <s> --title <t>  # append feedback entry
 cargo xtask sync-candidates <last-synced>  # categorized sync delta, filtered
 cargo xtask changelog add --kind <k> [--breaking] "text"  # insert [Unreleased] bullet
 cargo xtask todo <list|add|done> ...       # mechanical docs/todo.md edits
+cargo xtask vault-skeleton --spec F --database D --name N  # placeholder vault (own terminal)
 cargo xtask version-sync   # sync docs version sentinels from Cargo.toml (run by /release)
 cargo xtask clean-cache    # empty target/*/incremental/, keep the dirs
 ```
@@ -698,6 +699,7 @@ a fresh empty `[Unreleased]` above it.
 | `/handoff` | Write a self-contained handoff document for a fresh session: branch and push state, what shipped, standing decisions, and what is open and unverified |
 | `/docs-audit` | Read-only audit of the whole documentation corpus: rate each file and recommend keep, trim, or delete. Changes nothing |
 | `/todo` | Capture a work item into `docs/todo.md` (no implementation) |
+| `/vault-skeleton` | Work out a project's secrets, have the operator build a placeholder KeePassXC vault, print its config block |
 | `/implement` | Plan + implement a captured item via a working `docs/issues/<slug>.md`, removed when the work lands |
 | `/issue` | Work a GitHub issue end to end: verify, implement, review, PR |
 | `/update-deps` | Upgrade third-party deps to the newest versions outside the 14-day cooldown |
