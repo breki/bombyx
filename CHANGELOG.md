@@ -12,6 +12,9 @@ and this project adheres to
 
 ### Added
 
+- Expose machine-readable VM discovery and interactive guest agent launches for
+  editor integrations.
+
 ### Changed
 
 ### Fixed

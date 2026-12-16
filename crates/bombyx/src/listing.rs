@@ -670,6 +670,27 @@ pub fn render(entries: &[Entry]) -> String {
     out
 }
 
+/// Stable project discovery records for consumers such as Keybred.
+#[must_use]
+pub fn render_tsv(entries: &[Entry]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::from("name\thost\tstate\n");
+    for entry in entries {
+        let state = match entry.state.as_ref() {
+            None | Some(VmState::Unknown(_)) => "unknown",
+            Some(state) if state.is_running() => "running",
+            Some(state) if state.is_absent() => "not created",
+            Some(_) => "stopped",
+        };
+        let _ = writeln!(
+            out,
+            "{}\t{}\t{state}",
+            entry.config.project, entry.config.host
+        );
+    }
+    out
+}
+
 /// One row's six cells, already rendered as text.
 struct Row {
     name: String,
@@ -829,6 +850,36 @@ mod tests {
         c.project = ProjectName::parse(name).unwrap();
         c.host = crate::config::HostName::parse(host).unwrap();
         c
+    }
+
+    #[test]
+    fn editor_listing_has_stable_project_host_and_state_fields() {
+        let entries = [
+            Entry {
+                config: cfg("alpha", "local"),
+                state: Some(VmState::Reported("running".into())),
+            },
+            Entry {
+                config: cfg("beta", "remote"),
+                state: Some(VmState::NotCreated),
+            },
+            Entry {
+                config: cfg("gamma", "remote"),
+                state: Some(VmState::Reported("shutoff".into())),
+            },
+            Entry {
+                config: cfg("delta", "remote"),
+                state: Some(VmState::Unknown("unavailable".into())),
+            },
+            Entry {
+                config: cfg("epsilon", "remote"),
+                state: None,
+            },
+        ];
+        assert_eq!(
+            render_tsv(&entries),
+            "name\thost\tstate\nalpha\tlocal\trunning\nbeta\tremote\tnot created\ngamma\tremote\tstopped\ndelta\tremote\tunknown\nepsilon\tremote\tunknown\n",
+        );
     }
 
     #[test]

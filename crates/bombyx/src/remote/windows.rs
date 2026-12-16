@@ -30,6 +30,8 @@
 //! code of `refresh.ps1` and `hook.ps1` measured about 33700
 //! characters, so `account.ps1` installs them and the call names them.
 
+use std::fmt::Write as _;
+
 use super::{
     WINDOWS_SHELL_ADVICE, quote_remote_path, shell_quote, vagrant_command,
 };
@@ -124,8 +126,20 @@ fn guest_command(prefix: &str, template: &str) -> String {
 /// and nothing branches on it: Windows' sshd reports 0 for a session
 /// with a terminal, and `ssh` exits 255 when a working session's
 /// connection drops.
-pub(super) fn shell_script(cfg: &Config) -> String {
-    let enter = encoded_command(&shell_entry(cfg.project.as_str()));
+pub(super) fn interactive_script(cfg: &Config, program: &[&str]) -> String {
+    let mut script = shell_entry(cfg.project.as_str());
+    if !program.is_empty() {
+        let args = program
+            .iter()
+            .map(|arg| quote(arg))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let _ = write!(
+            script,
+            " -ErrorAction Stop; & {args}; if ($? -and $LASTEXITCODE -eq 0) {{ exit 0 }}; Write-Warning 'Agent exited with an error. Opening a guest shell.'"
+        );
+    }
+    let enter = encoded_command(&script);
     format!(
         "cd {dir} && c=$(mktemp) && \
          trap 'rm -f \"$c\"' EXIT && trap 'exit 129' HUP && \
