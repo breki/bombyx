@@ -688,7 +688,6 @@ a fresh empty `[Unreleased]` above it.
 
 | Skill | Purpose |
 |-------|---------|
-| `/check` | Type-check all targets, incl. tests; runs none |
 | `/test` | Run tests with agent-friendly output |
 | `/validate` | Full quality pipeline with stepwise progress |
 | `/review` | The three reviewers in sequence, red-team looping until behaviour settles; commits nothing, independent of `/commit` |
@@ -699,7 +698,7 @@ a fresh empty `[Unreleased]` above it.
 | `/handoff` | Write a self-contained handoff document for a fresh session: branch and push state, what shipped, standing decisions, and what is open and unverified |
 | `/docs-audit` | Read-only audit of the whole documentation corpus: rate each file and recommend keep, trim, or delete. Changes nothing |
 | `/todo` | Capture a work item into `docs/todo.md` (no implementation) |
-| `/vault-skeleton` | Work out a project's secrets, have the operator build a placeholder KeePassXC vault, print its config block |
+| `/bombyx-onboard` | Work out a project's secrets, VM host and guest services, have the operator build a placeholder KeePassXC vault, print its config block and provisioning checklist; re-checks an existing project |
 | `/implement` | Plan + implement a captured item via a working `docs/issues/<slug>.md`, removed when the work lands |
 | `/issue` | Work a GitHub issue end to end: verify, implement, review, PR |
 | `/update-deps` | Upgrade third-party deps to the newest versions outside the 14-day cooldown |

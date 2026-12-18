@@ -153,7 +153,7 @@ enum XCommand {
     },
     /// Build a new KeePassXC vault of empty entries for a bombyx
     /// project, under a random passphrase that must be changed on
-    /// first use (the `/vault-skeleton` command writes the spec)
+    /// first use (the `/bombyx-onboard` command writes the spec)
     VaultSkeleton {
         /// Spec file: one `NAME = Group/Entry | note` per line
         #[arg(long)]

@@ -967,10 +967,47 @@ fn self_update_needs_neither_project_nor_registry() {
     // handled before anything reads a config, so a dry run must
     // succeed in an empty directory with nothing configured.
     let dir = TempDir::new().unwrap();
-    Command::cargo_bin("bombyx")
-        .unwrap()
-        .current_dir(dir.path())
-        .env(CONFIG_DIR_ENV, dir.path())
+    let tags = TempDir::new().unwrap();
+    let git = || {
+        let mut command = Command::new("git");
+        command
+            .current_dir(tags.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", dir.path().join("gitconfig"));
+        command
+    };
+    git().args(["init", "--template="]).assert().success();
+    git()
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "Test release",
+        ])
+        .assert()
+        .success();
+    git()
+        .arg("tag")
+        .arg(format!("v{}", bombyx::update::CURRENT))
+        .assert()
+        .success();
+
+    // The dry run still looks up release tags. Redirect just this
+    // process to a local repository and prohibit network transports.
+    bombyx_in(&dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", dir.path().join("gitconfig"))
+        .env("GIT_CONFIG_COUNT", "1")
+        .env(
+            "GIT_CONFIG_KEY_0",
+            format!("url.{}.insteadOf", tags.path().display()),
+        )
+        .env("GIT_CONFIG_VALUE_0", bombyx::update::REPO_URL)
+        .env("GIT_ALLOW_PROTOCOL", "file")
         .args(["--dry-run", "self-update"])
         .assert()
         .success()

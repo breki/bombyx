@@ -445,6 +445,26 @@ things to know:
   machine; it answers instantly and drops the `STATE` column.
 - Scratch VMs are not listed, because no config table names them.
 
+## Editor integration
+
+Use `bombyx list --tsv` for the project name, host, and normalized VM
+state. It starts with a `name	host	state` header and reports
+`running`, `stopped`, `not created`, or `unknown`. Add `--offline`
+to read only the configuration. Records for reachable hosts remain
+available when another host cannot be queried.
+
+Use `bombyx shell --program codex <project>` or
+`bombyx shell --program claude <project>` to open an agent in the guest
+checkout. Pass `--resume-id <UUID>` to resume a conversation or
+`--new-session-id <UUID>` to identify a new Claude Code conversation.
+On agent failure the guest opens an interactive shell. An ordinary
+`bombyx shell <project>` opens the same shell as before.
+
+Pass `--expected-host <host>` to reject a remapped project. After the
+operator confirms startup, `--start` runs the normal Bombyx startup
+before connecting in the same terminal. Any vault prompt remains
+interactive.
+
 ## doctor
 
 Run `bombyx doctor myproject` first on a new host. It changes

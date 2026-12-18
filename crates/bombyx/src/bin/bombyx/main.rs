@@ -85,6 +85,9 @@ enum Cmd {
         /// because no machine was asked.
         #[arg(long)]
         offline: bool,
+        /// Emit project name, host, and normalized state as TSV.
+        #[arg(long)]
+        tsv: bool,
     },
 
     // Everything else. Flattened, so the *invocation* surface is
@@ -201,6 +204,21 @@ enum VmCmd {
         /// anyway.
         #[arg(long)]
         refresh_secrets: bool,
+        /// Run a supported agent in the guest checkout.
+        #[arg(long, value_enum)]
+        program: Option<GuestAgent>,
+        /// Resume the specified guest conversation.
+        #[arg(long, requires = "program", value_parser = session_uuid)]
+        resume_id: Option<String>,
+        /// Assign this UUID to a new Claude Code conversation.
+        #[arg(long, requires = "program", conflicts_with = "resume_id", value_parser = session_uuid)]
+        new_session_id: Option<String>,
+        /// Start or create the VM before connecting.
+        #[arg(long, conflicts_with = "refresh_secrets")]
+        start: bool,
+        /// Refuse to connect if the project now resolves to another host.
+        #[arg(long)]
+        expected_host: Option<String>,
     },
     /// Show VM status on the host
     Status(ProjectArg),
@@ -412,8 +430,8 @@ fn run() -> Result<Ran> {
     let registry = cli.config.or_else(bombyx::config::registry_file);
     let vm = match cli.command {
         Cmd::SelfUpdate => return self_update(cli.dry_run),
-        Cmd::List { offline } => {
-            return list_run(offline, registry.as_deref(), cli.dry_run);
+        Cmd::List { offline, tsv } => {
+            return list_run(offline, tsv, registry.as_deref(), cli.dry_run);
         }
         Cmd::Vm(vm) => vm,
     };
@@ -494,6 +512,8 @@ fn run() -> Result<Ran> {
     }
 
     let action = action_of(&vm)?;
+    let program = guest_program(&vm, &cfg)?;
+    let start_shell = matches!(vm, VmCmd::Shell { start: true, .. });
     if let VmCmd::Destroy { yes, .. } = vm {
         let stdin = std::io::stdin();
         let flags = DestroyFlags {
@@ -542,7 +562,11 @@ fn run() -> Result<Ran> {
     // deleted the file, such as `destroy`. A best-effort read
     // turns a failure into a warning and an empty `Staged`, which
     // refreshes nothing.
-    let staged = match action.staged_read() {
+    let staged = match if start_shell {
+        Action::Up.staged_read()
+    } else {
+        action.staged_read()
+    } {
         StagedRead::Skip => Staged::default(),
         read => match cfg.read_staged(|k| std::env::var(k).ok()) {
             Ok(staged) => staged,
@@ -567,7 +591,15 @@ fn run() -> Result<Ran> {
         return up_run(&cfg, tty, &staged, cli.dry_run);
     }
     if let Action::Shell(secrets) = action {
-        return shell_run(&cfg, secrets, tty, &staged, cli.dry_run);
+        return connect_run(
+            &cfg,
+            secrets,
+            tty,
+            &staged,
+            &program,
+            start_shell,
+            cli.dry_run,
+        );
     }
     if let Action::Provision(clone_update) = action {
         return provision_run(&cfg, clone_update, tty, &staged, cli.dry_run);
@@ -860,6 +892,91 @@ fn action_of(cmd: &VmCmd) -> Result<Action> {
     })
 }
 
+fn guest_program<'a>(vm: &'a VmCmd, cfg: &Config) -> Result<Vec<&'a str>> {
+    let VmCmd::Shell {
+        program,
+        resume_id,
+        new_session_id,
+        expected_host,
+        ..
+    } = vm
+    else {
+        return Ok(Vec::new());
+    };
+    if let Some(expected) = expected_host
+        && cfg.host.as_str() != expected
+    {
+        bail!("project host is {}, expected {expected}", cfg.host);
+    }
+    if new_session_id.is_some() && !matches!(program, Some(GuestAgent::Claude))
+    {
+        bail!("--new-session-id is only supported for Claude Code");
+    }
+    let mut args = Vec::new();
+    if let Some(program) = program {
+        match program {
+            GuestAgent::Claude => {
+                args.push("claude");
+                if let Some(id) = new_session_id {
+                    args.extend(["--session-id", id]);
+                } else if let Some(id) = resume_id {
+                    args.extend(["--resume", id]);
+                }
+            }
+            GuestAgent::Codex => {
+                args.extend([
+                    "codex",
+                    "-c",
+                    r#"tui.terminal_title=["app-name","session-id","thread"]"#,
+                ]);
+                if let Some(id) = resume_id {
+                    args.extend(["resume", id]);
+                }
+            }
+        }
+    }
+    Ok(args)
+}
+
+fn connect_run(
+    cfg: &Config,
+    secrets: ShellSecrets,
+    tty: Tty,
+    staged: &Staged,
+    program: &[&str],
+    start: bool,
+    dry_run: bool,
+) -> Result<Ran> {
+    if start {
+        let outcome = up_run(cfg, tty, staged, dry_run)?;
+        if !outcome.ok() {
+            return Ok(outcome);
+        }
+    }
+    shell_run(cfg, secrets, staged, dry_run, program)
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum GuestAgent {
+    Codex,
+    Claude,
+}
+
+fn session_uuid(raw: &str) -> Result<String, &'static str> {
+    let groups = [8, 4, 4, 4, 12];
+    let actual = raw.split('-').collect::<Vec<_>>();
+    if actual.len() == groups.len()
+        && actual.iter().zip(groups).all(|(part, size)| {
+            part.len() == size
+                && part.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+    {
+        Ok(raw.to_owned())
+    } else {
+        Err("expected a conversation UUID")
+    }
+}
+
 fn vm_name(raw: &str) -> Result<ScratchName> {
     ScratchName::parse(raw).with_context(|| format!("invalid VM name {raw:?}"))
 }
@@ -1146,11 +1263,11 @@ fn probe_state(cfg: &Config) -> Option<listing::VmState> {
 fn shell_run(
     cfg: &Config,
     secrets: ShellSecrets,
-    tty: Tty,
     staged: &Staged,
     dry_run: bool,
+    program: &[&str],
 ) -> Result<Ran> {
-    let shell = plan(&Action::Shell(secrets), cfg, tty, staged);
+    let shell = [remote::interactive_guest(cfg, program)];
     let refresh = match secrets {
         ShellSecrets::Refresh => plan::refresh_secrets(cfg, staged),
         ShellSecrets::Leave => Vec::new(),
@@ -1289,6 +1406,7 @@ fn doctor_run(cfg: &Config) -> Ran {
 /// command to show.
 fn list_run(
     offline: bool,
+    tsv: bool,
     registry: Option<&Path>,
     dry_run: bool,
 ) -> Result<Ran> {
@@ -1318,7 +1436,12 @@ fn list_run(
         listing::entries(configs, run_command)
     };
 
-    print_lines(&listing::render(&entries));
+    let output = if tsv {
+        listing::render_tsv(&entries)
+    } else {
+        listing::render(&entries)
+    };
+    print_lines(&output);
     // stderr, because a note is a diagnostic rather than a row:
     // it carries the `bombyx:` prefix the rest of this file uses,
     // and it must not land in output somebody pipes into `awk`.

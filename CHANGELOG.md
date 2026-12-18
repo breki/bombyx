@@ -12,6 +12,13 @@ and this project adheres to
 
 ### Added
 
+- Editor integrations can discover projects with `bombyx list --tsv` and start
+  or resume Codex and Claude Code in a guest with `bombyx shell --program`.
+- The `/bombyx-onboard` workflow plans or audits a project VM, its guest
+  services, and its placeholder KeePassXC vault. The repository also exposes its
+  coding workflows as Codex skills, including `$claude-to-codex` for adapting
+  another repository.
+
 ### Changed
 
 ### Fixed

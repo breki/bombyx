@@ -2,7 +2,7 @@
 //! holding one empty entry per secret a bombyx project needs, under
 //! a random passphrase that must be changed on first use.
 //!
-//! The `/vault-skeleton` command decides which secrets a project
+//! The `/bombyx-onboard` command decides which secrets a project
 //! needs and writes them to a spec file; this command does the
 //! mechanical part. The passphrase is written to the terminal
 //! device rather than to stdout, so it reaches the operator and

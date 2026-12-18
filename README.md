@@ -178,6 +178,10 @@ Gates: clippy pedantic with zero warnings, 90% coverage (85% per
 module), <= 6% duplication, RUSTSEC clean, and a 14-day dependency
 cooldown.
 
+For coding agents, [AGENTS.md](AGENTS.md) covers Codex setup and the
+repo skills, such as `$architect`. [CLAUDE.md](CLAUDE.md) covers
+Claude Code and the repository's development conventions.
+
 ## Status
 
 Still in alpha, under active development.
