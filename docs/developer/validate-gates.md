@@ -38,8 +38,9 @@ Confirm the named test ran. The standalone audit checks access to the
 advisory database and fails if it cannot refresh or lock it. If either
 check hits a permission error, fix the directory or obtain the access
 the failing command needs before starting the expensive gates. When
-running offline, report the audit as unverified. Run
-`cargo xtask validate --check` after the preflight.
+running offline, report the audit as unverified. After the preflight,
+continue with the calling workflow or run `cargo xtask validate --check`
+if you started the preflight directly.
 
 ## The twelve gates
 

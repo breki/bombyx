@@ -148,8 +148,9 @@ cargo xtask version-sync   # sync docs version sentinels from Cargo.toml (run by
 cargo xtask clean-cache    # empty target/*/incremental/, keep the dirs
 ```
 
-Never use raw `cargo test` or `cargo clippy` -- always
-go through `xtask`.
+Use `xtask` for tests and Clippy. The local validation preflight in
+`docs/developer/validate-gates.md` uses `cargo test --bin bombyx` to
+build only the CLI test binary.
 
 **When a `validate` step fails, re-run that step, not the whole
 pipeline.** It prints the command to use
@@ -418,12 +419,13 @@ requirements when reporting results.
 
 ## Commits and releases
 
-Use the shared commit and release procedures. Bombyx selects
-manual review timing in `.rustbase-review`.
+Use the shared commit and release procedures. The `before-commit`
+policy in `.rustbase-review` reviews pending changes against `HEAD`
+before `/commit` stages them.
 
 ### Reviewing is its own process
 
-Use the shared staged review when the operator requests it.
+Use `/review` to run the same staged review independently.
 Follow Bombyx's **Definition of Done** for changes to VM commands.
 Keep project findings in Bombyx's review logs.
 
@@ -499,8 +501,8 @@ gate runs rustdoc twice.
 |-------|---------|
 | `/test` | Run tests with agent-friendly output |
 | `/validate` | Full quality pipeline with stepwise progress |
-| `/review` | The three reviewers in sequence, red-team looping until behaviour settles; commits nothing, independent of `/commit` |
-| `/commit` | Save-point commit with CHANGELOG (no reviewing, no version bump) |
+| `/review` | The three reviewers in sequence, red-team looping until behaviour settles |
+| `/commit` | Review changes and create a save-point commit with a changelog entry when applicable |
 | `/release` | Cut a SemVer release: bump the version, promote `[Unreleased]`, validate, commit, and tag |
 | `/retrospect` | Workflow retrospective (Efficiency / Quality / Speed / Cleanup). Invoked automatically by `/commit`; also callable manually mid-session |
 | `/rundown` | Grouped one-line rundown of the session's work, ending with the decisions and actions left for the operator. Reports only -- changes nothing |

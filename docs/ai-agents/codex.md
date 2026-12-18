@@ -11,7 +11,9 @@ Open the Bombyx root in Claude Code or Codex. The local entry points
 keep their existing names and load shared procedures from the pin.
 Use `$bombyx-onboard` for VM and vault setup and `$architect` for the
 Bombyx architecture guide. `cargo xtask check` is the type-check entry
-point. Bombyx selects manual review timing.
+point. With `before-commit` in `.rustbase-review`, `$commit` reviews
+pending changes against `HEAD` before staging them. Use `$review` to
+run a review independently.
 
 The Claude and Codex Stop hooks use local bridges to the same pinned
 script. Review and trust the Codex hook through `/hooks` before using it.

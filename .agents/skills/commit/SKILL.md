@@ -1,6 +1,6 @@
 ---
 name: commit
-description: Commit selected bombyx changes using the repository's commit conventions.
+description: Review and commit selected Bombyx changes using the repository's commit conventions.
 ---
 
 Read [commit.md](../../../.claude/commands/commit.md). Follow the workflow

@@ -1,6 +1,6 @@
 ---
-description: Commit current changes following project conventions (no reviewing; that is /review)
-allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git add:*), Bash(git commit:*), Bash(git config --get:*), Bash(git tag --list:*), Bash(cargo xtask*), Read, Edit, AskUserQuestion, Skill(retrospect)
+description: Review and commit current changes following project conventions
+allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git add:*), Bash(git commit:*), Bash(git config --get:*), Bash(git tag --list:*), Bash(cargo xtask*), Read, Edit, AskUserQuestion, Skill(review), Skill(retrospect)
 ---
 
 Read `.rustbase/.claude/commands/commit.md` in full. Follow the shared
