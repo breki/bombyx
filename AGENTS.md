@@ -13,8 +13,9 @@ Read `docs/architecture.md` for the execution flow and
   or `cargo xtask test <filter>` to run tests. Use `cargo xtask clippy`
   for lints. The wrappers match the repository's CI commands.
 - Run `cargo xtask validate --check` for the full gate with read-only
-  formatting. If a gate fails, rerun the individual command it prints.
-  See `docs/developer/validate-gates.md` and the tool setup in
+  formatting. In a scratch worktree or sandbox, start with the local
+  preflight in `docs/developer/validate-gates.md`. If a gate fails,
+  rerun the individual command it prints. See the tool setup in
   `.github/workflows/release.yml` for coverage and supply-chain tools.
 - Use `--dry-run` and CLI tests to verify generated arguments locally.
   Changes to emitted VM commands also need verification against a real

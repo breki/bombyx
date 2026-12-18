@@ -26,6 +26,10 @@ reviewed upstream revision, check what the shared workflows change,
 and verify the consuming checkout. To roll back, restore the previous
 gitlink and run the initialization command again.
 
+For a pilot in a scratch worktree or sandbox, follow the
+[local validation preflight](../developer/validate-gates.md#preflight-a-local-run)
+before running the full gates.
+
 Bombyx owns its VM verification, vault and registry behavior, reviewer
 findings, and signed release rules. Shared procedural changes belong
 in Rustbase. Review timing and the local command list belong here.
