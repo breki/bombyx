@@ -244,7 +244,7 @@ jobs:
           # `--target` matters: the attribution is resolved for one
           # platform, so each archive carries the crates that build
           # its own binary rather than the union across targets.
-          cargo xtask licenses --target ${{ matrix.target }} \
+          cargo xtask release-licenses --target ${{ matrix.target }} \
             --out "$STAGING/THIRD-PARTY-LICENSES"
 
           tar czf "${STAGING}.tar.gz" "$STAGING"

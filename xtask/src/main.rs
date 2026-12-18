@@ -31,6 +31,7 @@ mod frontend_fmt;
 #[cfg(feature = "frontend")]
 mod frontend_test;
 mod helpers;
+mod release_licenses;
 #[cfg(feature = "template-tools")]
 mod sync;
 mod validate;
@@ -57,6 +58,15 @@ struct Cli {
 enum XCommand {
     #[command(flatten)]
     Lib(LibCommand),
+    /// Generate verified third-party attribution for a Bombyx release
+    ReleaseLicenses {
+        /// Output file for the generated attribution
+        #[arg(long)]
+        out: PathBuf,
+        /// Target triple (defaults to the host)
+        #[arg(long)]
+        target: Option<String>,
+    },
     /// Run fmt + clippy + tests + coverage + duplication
     Validate {
         /// Check formatting read-only (`fmt --check`)
@@ -179,6 +189,9 @@ fn main() {
 
     let result = match cli.command {
         XCommand::Lib(cmd) => cli::run(cmd, &tasks_config()),
+        XCommand::ReleaseLicenses { out, target } => {
+            release_licenses::write(&tasks_config(), &out, target.as_deref())
+        }
         XCommand::Validate { check } => validate::validate(check),
         #[cfg(feature = "frontend")]
         XCommand::FrontendCheck => frontend_check::frontend_check_cmd(),

@@ -721,7 +721,7 @@ impl Row {
             box_name: vm.box_name.as_str().to_owned(),
             cpus: vm.cpus.to_string(),
             memory: vm.memory.mib().to_string(),
-            state: entry.state.as_ref().map(describe).unwrap_or_default(),
+            state: entry.state.as_ref().map_or_else(String::new, describe),
         }
     }
 }

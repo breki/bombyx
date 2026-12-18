@@ -225,4 +225,4 @@ jobs:
       # where the licence texts are read from. The output is thrown
       # away; only the exit status matters here.
       - name: Third-party attribution generates cleanly
-        run: cargo xtask licenses --out "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+        run: cargo xtask release-licenses --out "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
