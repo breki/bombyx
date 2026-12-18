@@ -1006,8 +1006,9 @@ end
 /// The leading newline places the line inside the `do |v|` block,
 /// after `v.memory`.
 fn disk_setting(disk: Option<Disk>) -> String {
-    disk.map(|d| format!("\n    v.machine_virtual_size = {}", d.gib()))
-        .unwrap_or_default()
+    disk.map_or_else(String::new, |d| {
+        format!("\n    v.machine_virtual_size = {}", d.gib())
+    })
 }
 
 /// The libvirt CPU-mode line for the provider block, or nothing.

@@ -26,16 +26,18 @@ matters because the two hazards behave differently:
   satisfied by any allowed member -- so that crate resolves to MIT
   and a crate that is *only* copyleft fails the gate.
 
-- **`cargo xtask licenses`** generates `THIRD-PARTY-LICENSES` for
-  one target, and the release workflow writes it into every
-  archive. This is compliance, not tidiness: MIT and Apache-2.0
+- **`cargo xtask release-licenses --out THIRD-PARTY-LICENSES`**
+  generates the attribution for one target. The release workflow writes
+  it into every archive. MIT and Apache-2.0
   both require the licence and notice to travel with a distributed
   binary, and `serde`, `clap`, `anyhow` and the `windows-sys` tree
   are all in the shipped binary under one or the other. Until this
   existed the archives held only bombyx's own `LICENSE`, so the
   obligation was unmet from the first published binary. Texts come
-  from the registry sources already on disk; nothing is
-  downloaded.
+  from the registry sources already on disk. Run `cargo fetch --locked`
+  first if the cache is cold. The command supplies
+  the upstream MIT notice for the published `rustbase-updater` 0.1.0,
+  whose archive omitted it. Any other missing license still fails.
 
   **The set is what goes into building the binary for one
   target**, which needs three restrictions: crates reachable from
@@ -43,10 +45,14 @@ matters because the two hazards behave differently:
   through *normal* dependencies (so not `assert_cmd`,
   `predicates`, `difflib`), resolved for the *one* platform named
   by `--target` (so not `r-efi`). Those three cut the walk from
-  87 crates to 50 on `x86_64-pc-windows-msvc`. Pass `--target` from
-  the release matrix, or the host triple is used -- and it fails
-  rather than guessing one, because a guessed triple resolves
-  another platform's set and still exits 0.
+  87 crates to 50 on `x86_64-pc-windows-msvc`. Omitting `--target`
+  uses the local Rust host. For release verification, pass the target
+  triple from the release matrix. For example:
+
+  ```bash
+  cargo fetch --locked
+  cargo xtask release-licenses --target x86_64-pc-windows-msvc --out THIRD-PARTY-LICENSES
+  ```
 
   **It says "goes into building", not "links", and that wording is
   deliberate.** Within those three restrictions the set is
@@ -63,13 +69,10 @@ matters because the two hazards behave differently:
   attribution costs nothing; a false sentence in a legal document
   does, so the sentence is what gets kept true.
 
-  **A crate shipping no licence terms fails the command**, with
-  `--max-missing N` to raise the bar deliberately. Naming them in
-  the file was not enough: if the registry sources are absent every
-  crate comes back text-less, and the tool would write a short file
-  announcing that none of them ship a licence and exit 0. "Terms"
-  is narrower than what the tool *collects*: `NOTICE`, `AUTHORS`
-  and `COPYRIGHT` are gathered because they carry obligations of
+  **Missing licence terms fail release attribution** unless the
+  command can supply the upstream notice for the exact published
+  updater artifact. The tool also collects `NOTICE`, `AUTHORS`,
+  and `COPYRIGHT` because they carry obligations of
   their own, but a crate shipping only an `AUTHORS` list has given
   us nothing to reproduce, so it does not satisfy the gate. Nor
   does an empty `LICENSE`. The generator runs in every-push CI as

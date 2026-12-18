@@ -178,8 +178,7 @@ pub(crate) fn first_line(text: &str) -> String {
     text.lines()
         .map(str::trim)
         .find(|l| !l.is_empty())
-        .map(sanitize)
-        .unwrap_or_default()
+        .map_or_else(String::new, sanitize)
 }
 
 #[cfg(test)]

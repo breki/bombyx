@@ -56,5 +56,6 @@ doc-valid-idents = [
     "virsh",
     "VirtualBox",
     # The workstation vault.
+    "KeePass",
     "KeePassXC",
 ]

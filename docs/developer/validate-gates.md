@@ -6,6 +6,51 @@ and the command that re-runs it alone. This page is the detail:
 what each gate checks, why they run in the order they do, and why
 the doc gate runs rustdoc twice.
 
+Validation warns when a filesystem used by the checkout, build output,
+or temporary files reports 90% usage or more. It checks when `xtask`
+starts, before coverage, and after the gates, with at most one warning
+per filesystem. The warning is informational. Use the preflight below
+to check space before Cargo builds `xtask`. Filesystem usage can miss a
+tighter workspace quota.
+On Windows the probe measures drive roots. A separate volume mounted
+under a directory needs its own space check.
+
+## Preflight a local run
+
+Before full validation in a scratch worktree or sandbox, check the
+filesystems that will hold Cargo artifacts and test fixtures. On Unix,
+start from the Bombyx checkout and run:
+
+```bash
+df -h . "${TMPDIR:-/tmp}"
+```
+
+If Cargo's target directory or coverage output lives on another
+filesystem, check that location too. Check the workspace quota when one
+applies. Free space reported by `df` can exceed your quota. A cold
+coverage build needs room for instrumented artifacts alongside the
+normal build. If space is tight, choose a writable target or temporary
+directory on a filesystem with more room before building. Keep the
+temporary directory outside Git worktrees so tests that use Git from a
+scratch directory do not discover an enclosing repository.
+
+Run these checks with the same temporary directory and sandbox
+permissions you plan to use for full validation:
+
+```bash
+cargo test -p bombyx --bin bombyx admits_only_the_trusted_unchanged_ssh_tag
+cargo xtask audit
+```
+
+The test exercises Git subprocesses, SSH signing, and temporary files.
+Confirm the named test ran. The standalone audit checks access to the
+advisory database and fails if it cannot refresh or lock it. If either
+check hits a permission error, fix the directory or obtain the access
+the failing command needs before starting the expensive gates. When
+running offline, report the audit as unverified. After the preflight,
+continue with the calling workflow or run `cargo xtask validate --check`
+if you started the preflight directly.
+
 ## The twelve gates
 
 Listed in the order they execute, so the numbers match what the

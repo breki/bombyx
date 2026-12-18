@@ -26,6 +26,7 @@ path = "src/bin/bombyx/main.rs"
 # do NOT use anyhow::Result in lib.rs public API.
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+rustbase-updater = "0.1.0"
 # This machine's own name, to decide whether `host` names it.
 # The system call behind it differs per platform and returns a
 # byte string of platform-defined length; this wraps that safely,

@@ -37,6 +37,8 @@ use bombyx::update::{self, asset};
 use clap::{Args, Parser, Subcommand};
 use tempfile::TempDir;
 
+mod transactional_update;
+
 #[derive(Parser)]
 #[command(name = "bombyx", version, about)]
 struct Cli {
@@ -57,13 +59,17 @@ struct Cli {
 enum Cmd {
     /// Update this bombyx binary to the newest release
     ///
-    /// Downloads the release archive for this platform and
-    /// verifies it against the release's `SHA256SUMS` before
-    /// replacing the binary. Refuses rather than installing
-    /// anything it cannot verify, never installs a pre-release,
-    /// and never downgrades a local build that is newer than any
-    /// release. Needs `git`, `curl` and `tar`.
-    SelfUpdate,
+    /// Checks the signed release tag and archive checksum before replacing
+    /// an official binary, retaining a recovery copy during activation.
+    /// Needs `git`, `ssh-keygen`, `curl` and `tar`.
+    SelfUpdate {
+        /// Retry a previously failed stable release such as v1.2.3.
+        #[arg(long, value_name = "TAG")]
+        retry: Option<String>,
+    },
+
+    #[command(hide = true)]
+    ReleaseIdentity,
 
     /// List the registered projects and what their VMs are doing
     ///
@@ -85,6 +91,9 @@ enum Cmd {
         /// because no machine was asked.
         #[arg(long)]
         offline: bool,
+        /// Emit project name, host, and normalized state as TSV.
+        #[arg(long)]
+        tsv: bool,
     },
 
     // Everything else. Flattened, so the *invocation* surface is
@@ -201,6 +210,21 @@ enum VmCmd {
         /// anyway.
         #[arg(long)]
         refresh_secrets: bool,
+        /// Run a supported agent in the guest checkout.
+        #[arg(long, value_enum)]
+        program: Option<GuestAgent>,
+        /// Resume the specified guest conversation.
+        #[arg(long, requires = "program", value_parser = session_uuid)]
+        resume_id: Option<String>,
+        /// Assign this UUID to a new Claude Code conversation.
+        #[arg(long, requires = "program", conflicts_with = "resume_id", value_parser = session_uuid)]
+        new_session_id: Option<String>,
+        /// Start or create the VM before connecting.
+        #[arg(long, conflicts_with = "refresh_secrets")]
+        start: bool,
+        /// Refuse to connect if the project now resolves to another host.
+        #[arg(long)]
+        expected_host: Option<String>,
     },
     /// Show VM status on the host
     Status(ProjectArg),
@@ -411,13 +435,23 @@ fn run() -> Result<Ran> {
     // `list` arm rather than after it.
     let registry = cli.config.or_else(bombyx::config::registry_file);
     let vm = match cli.command {
-        Cmd::SelfUpdate => return self_update(cli.dry_run),
-        Cmd::List { offline } => {
-            return list_run(offline, registry.as_deref(), cli.dry_run);
+        Cmd::SelfUpdate { retry } => {
+            return transactional_update::dispatch(
+                cli.dry_run,
+                retry.as_deref(),
+            );
+        }
+        Cmd::ReleaseIdentity => return transactional_update::print_identity(),
+        Cmd::List { offline, tsv } => {
+            return list_run(offline, tsv, registry.as_deref(), cli.dry_run);
         }
         Cmd::Vm(vm) => vm,
     };
 
+    run_vm(&vm, registry, cli.dry_run)
+}
+
+fn run_vm(vm: &VmCmd, registry: Option<PathBuf>, dry_run: bool) -> Result<Ran> {
     // Required and checked by clap, so it is a `ProjectName` by
     // now. `Config::load_project` takes the checked value and
     // cannot be reached with anything else.
@@ -493,13 +527,12 @@ fn run() -> Result<Ran> {
         ),
     }
 
-    let action = action_of(&vm)?;
+    let action = action_of(vm)?;
+    let program = guest_program(vm, &cfg)?;
+    let start_shell = matches!(vm, VmCmd::Shell { start: true, .. });
     if let VmCmd::Destroy { yes, .. } = vm {
         let stdin = std::io::stdin();
-        let flags = DestroyFlags {
-            yes,
-            dry_run: cli.dry_run,
-        };
+        let flags = DestroyFlags { yes: *yes, dry_run };
         let terminals = Terminals {
             stdin: stdin.is_terminal(),
             stderr: std::io::stderr().is_terminal(),
@@ -542,7 +575,11 @@ fn run() -> Result<Ran> {
     // deleted the file, such as `destroy`. A best-effort read
     // turns a failure into a warning and an empty `Staged`, which
     // refreshes nothing.
-    let staged = match action.staged_read() {
+    let staged = match if start_shell {
+        Action::Up.staged_read()
+    } else {
+        action.staged_read()
+    } {
         StagedRead::Skip => Staged::default(),
         read => match cfg.read_staged(|k| std::env::var(k).ok()) {
             Ok(staged) => staged,
@@ -564,13 +601,21 @@ fn run() -> Result<Ran> {
     // `dry_run` themselves, so they come before the generic dry-run
     // line below.
     if matches!(action, Action::Up) {
-        return up_run(&cfg, tty, &staged, cli.dry_run);
+        return up_run(&cfg, tty, &staged, dry_run);
     }
     if let Action::Shell(secrets) = action {
-        return shell_run(&cfg, secrets, tty, &staged, cli.dry_run);
+        return connect_run(
+            &cfg,
+            secrets,
+            tty,
+            &staged,
+            &program,
+            start_shell,
+            dry_run,
+        );
     }
     if let Action::Provision(clone_update) = action {
-        return provision_run(&cfg, clone_update, tty, &staged, cli.dry_run);
+        return provision_run(&cfg, clone_update, tty, &staged, dry_run);
     }
 
     // Every other action renders its dry run the same way, through
@@ -579,7 +624,7 @@ fn run() -> Result<Ran> {
     // paths are exclusive: a dry run never builds the probe
     // structs, and a live run never builds their command lines
     // twice.
-    if cli.dry_run {
+    if dry_run {
         return execute(&plan(&action, &cfg, tty, &staged), true);
     }
     if matches!(action, Action::Doctor) {
@@ -599,57 +644,22 @@ fn run() -> Result<Ran> {
 /// The tag list is fetched even for a dry run: it changes nothing
 /// locally, and a dry run that skipped it could only print a
 /// guess at the version.
-fn self_update(dry_run: bool) -> Result<Ran> {
-    let current = update::Version::parse(update::CURRENT).ok_or_else(|| {
-        anyhow!("this build's version {:?} is not X.Y.Z", update::CURRENT)
-    })?;
-
+fn self_update_preview() -> Result<Ran> {
+    let current = update::Version::parse(update::CURRENT)
+        .context("this build has an invalid release version")?;
     let list = update::list_releases_command();
-    if dry_run {
-        println!("{list}");
-    }
+    println!("{list}");
     let Some(latest) = newer_release(current, &list)? else {
         return Ok(Ran::Ok);
     };
-
-    let triple = asset::target_triple().ok_or_else(|| {
-        anyhow!(
-            "no release is published for {}/{}; build from source \
-             instead:\n  {}",
-            std::env::consts::ARCH,
-            std::env::consts::OS,
-            update::install_command(latest)
-        )
-    })?;
-    let dir = target_dir(latest)?;
+    let triple = asset::target_triple()
+        .context("no release archive for this platform")?;
     let work = TempDir::new().context("creating a temp directory")?;
     let plan = asset::plan(latest, triple, work.path());
-
-    if dry_run {
-        for cmd in plan.steps() {
-            println!("{cmd}");
-        }
-        return Ok(Ran::Ok);
+    println!("# Installation also requires a trusted SSH release signature");
+    for cmd in plan.steps() {
+        println!("{cmd}");
     }
-
-    println!("bombyx: updating {current} -> {latest}");
-    let sums = fetch_verified(&plan, latest)?;
-
-    if !ran_ok(&plan.extract)? {
-        bail!("extracting {} failed", plan.archive);
-    }
-    asset::confirm_unchanged(&plan.archive_path, &sums, &plan.archive)?;
-
-    let placed = update::place(&plan.extracted, &dir, &run_id())?;
-    // Both sentences come from the library, where a test can read
-    // them. The wording of each is explained beside it.
-    for notice in [placed.sweep_notice(), placed.leftover_notice()]
-        .into_iter()
-        .flatten()
-    {
-        eprintln!("bombyx: {notice}");
-    }
-    println!("bombyx: updated to {latest} in {}", dir.display());
     Ok(Ran::Ok)
 }
 
@@ -858,6 +868,91 @@ fn action_of(cmd: &VmCmd) -> Result<Action> {
         VmCmd::Scratch { name, .. } => Action::Scratch(vm_name(name)?),
         VmCmd::Discard { name, .. } => Action::Discard(vm_name(name)?),
     })
+}
+
+fn guest_program<'a>(vm: &'a VmCmd, cfg: &Config) -> Result<Vec<&'a str>> {
+    let VmCmd::Shell {
+        program,
+        resume_id,
+        new_session_id,
+        expected_host,
+        ..
+    } = vm
+    else {
+        return Ok(Vec::new());
+    };
+    if let Some(expected) = expected_host
+        && cfg.host.as_str() != expected
+    {
+        bail!("project host is {}, expected {expected}", cfg.host);
+    }
+    if new_session_id.is_some() && !matches!(program, Some(GuestAgent::Claude))
+    {
+        bail!("--new-session-id is only supported for Claude Code");
+    }
+    let mut args = Vec::new();
+    if let Some(program) = program {
+        match program {
+            GuestAgent::Claude => {
+                args.push("claude");
+                if let Some(id) = new_session_id {
+                    args.extend(["--session-id", id]);
+                } else if let Some(id) = resume_id {
+                    args.extend(["--resume", id]);
+                }
+            }
+            GuestAgent::Codex => {
+                args.extend([
+                    "codex",
+                    "-c",
+                    r#"tui.terminal_title=["app-name","session-id","thread"]"#,
+                ]);
+                if let Some(id) = resume_id {
+                    args.extend(["resume", id]);
+                }
+            }
+        }
+    }
+    Ok(args)
+}
+
+fn connect_run(
+    cfg: &Config,
+    secrets: ShellSecrets,
+    tty: Tty,
+    staged: &Staged,
+    program: &[&str],
+    start: bool,
+    dry_run: bool,
+) -> Result<Ran> {
+    if start {
+        let outcome = up_run(cfg, tty, staged, dry_run)?;
+        if !outcome.ok() {
+            return Ok(outcome);
+        }
+    }
+    shell_run(cfg, secrets, staged, dry_run, program)
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum GuestAgent {
+    Codex,
+    Claude,
+}
+
+fn session_uuid(raw: &str) -> Result<String, &'static str> {
+    let groups = [8, 4, 4, 4, 12];
+    let actual = raw.split('-').collect::<Vec<_>>();
+    if actual.len() == groups.len()
+        && actual.iter().zip(groups).all(|(part, size)| {
+            part.len() == size
+                && part.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+    {
+        Ok(raw.to_owned())
+    } else {
+        Err("expected a conversation UUID")
+    }
 }
 
 fn vm_name(raw: &str) -> Result<ScratchName> {
@@ -1146,11 +1241,11 @@ fn probe_state(cfg: &Config) -> Option<listing::VmState> {
 fn shell_run(
     cfg: &Config,
     secrets: ShellSecrets,
-    tty: Tty,
     staged: &Staged,
     dry_run: bool,
+    program: &[&str],
 ) -> Result<Ran> {
-    let shell = plan(&Action::Shell(secrets), cfg, tty, staged);
+    let shell = [remote::interactive_guest(cfg, program)];
     let refresh = match secrets {
         ShellSecrets::Refresh => plan::refresh_secrets(cfg, staged),
         ShellSecrets::Leave => Vec::new(),
@@ -1289,6 +1384,7 @@ fn doctor_run(cfg: &Config) -> Ran {
 /// command to show.
 fn list_run(
     offline: bool,
+    tsv: bool,
     registry: Option<&Path>,
     dry_run: bool,
 ) -> Result<Ran> {
@@ -1318,7 +1414,12 @@ fn list_run(
         listing::entries(configs, run_command)
     };
 
-    print_lines(&listing::render(&entries));
+    let output = if tsv {
+        listing::render_tsv(&entries)
+    } else {
+        listing::render(&entries)
+    };
+    print_lines(&output);
     // stderr, because a note is a diagnostic rather than a row:
     // it carries the `bombyx:` prefix the rest of this file uses,
     // and it must not land in output somebody pipes into `awk`.

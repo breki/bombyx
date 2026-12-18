@@ -1,14 +1,29 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rustbase_xtask::canon::Exempt;
 
-/// Resolve the workspace root (the parent of the xtask
-/// crate directory).
+/// Prefer the active workspace when worktrees share an xtask binary.
 pub fn workspace_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let compiled_root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .expect("xtask crate always lives under workspace root")
-        .to_path_buf()
+        .expect("xtask crate always lives under workspace root");
+    let directory = std::env::current_dir().ok();
+    workspace_root_from(directory.as_deref(), compiled_root).to_path_buf()
+}
+
+fn workspace_root_from<'a>(
+    directory: Option<&'a Path>,
+    compiled_root: &'a Path,
+) -> &'a Path {
+    directory
+        .and_then(|directory| {
+            directory.ancestors().find(|ancestor| {
+                ancestor.join("Cargo.toml").is_file()
+                    && ancestor.join("xtask/Cargo.toml").is_file()
+                    && ancestor.join("crates/bombyx/Cargo.toml").is_file()
+            })
+        })
+        .unwrap_or(compiled_root)
 }
 
 /// This project's settings for the shared `rustbase-xtask`
@@ -68,6 +83,22 @@ mod tests {
             root.join("Cargo.toml").is_file(),
             "workspace root should contain Cargo.toml: {}",
             root.display()
+        );
+    }
+
+    #[test]
+    fn active_checkout_overrides_the_compiled_root() {
+        let active_root = workspace_root();
+        let nested = active_root.join("crates/bombyx");
+        let compiled_root = Path::new("other-worktree");
+        assert_eq!(
+            workspace_root_from(Some(&nested), compiled_root),
+            active_root
+        );
+        assert_eq!(workspace_root_from(None, compiled_root), compiled_root);
+        assert_eq!(
+            workspace_root_from(Some(Path::new("/")), compiled_root),
+            compiled_root,
         );
     }
 }

@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::rc::Rc;
 
 use rustbase_xtask::step::{self, Step};
 use rustbase_xtask::tee::{OpenError, Tee};
@@ -6,6 +7,8 @@ use rustbase_xtask::tee::{OpenError, Tee};
 use crate::helpers::tasks_config;
 #[cfg(feature = "frontend")]
 use crate::{frontend_check, frontend_dupes, frontend_fmt, frontend_test};
+
+mod disk;
 
 /// The library's standard gates (`step::standard`, which gives their
 /// order), with this project's frontend gates after Deny: three
@@ -37,14 +40,32 @@ fn steps(check: bool) -> Result<Vec<Step>, String> {
 /// drift into the working tree.
 pub fn validate(check: bool) -> Result<(), String> {
     // Opened first, so a failure at any later point reaches the log.
-    let tee = open_log(&tasks_config().root)?;
+    let root = tasks_config().root;
+    let tee = Rc::new(open_log(&root)?);
+    let disk = Rc::new(disk::Warnings::new(&root));
+    disk.report(&tee);
     let result = (|| {
         frontend_feature_check(
             cfg!(feature = "frontend"),
             Path::new("frontend/package.json").exists(),
         )?;
-        step::run_all(steps(check)?, &tee)
+        let gates = steps(check)?
+            .into_iter()
+            .map(|gate| {
+                if gate.name() == step::names::COVERAGE {
+                    let (disk, tee) = (Rc::clone(&disk), Rc::clone(&tee));
+                    Step::new(gate.name(), gate.cmd(), move || {
+                        disk.report(&tee);
+                        gate.run()
+                    })
+                } else {
+                    gate
+                }
+            })
+            .collect();
+        step::run_all(gates, &tee)
     })();
+    disk.report(&tee);
     record_failure(&tee, &result);
     result
 }

@@ -56,8 +56,16 @@ Other platforms: swap the target in the file name for
 > `PATH` is winning. A previous `cargo install` leaves one in
 > `~/.cargo/bin`, and `cargo uninstall bombyx` removes it.
 
-After this first install, `bombyx self-update` does the same
-download-and-verify for you.
+Official binaries can run `bombyx self-update` for later releases. It
+checks the release tag against its embedded SSH signer list and verifies
+the archive against `SHA256SUMS`. It needs Git, `ssh-keygen`, `curl`,
+and `tar`. For a locally built binary, use the manual install above.
+
+If an update is interrupted, run `bombyx self-update` again to recover
+the previous installation. If the normal binary is unavailable, run
+`./bombyx-recovery self-update` from its installation directory
+(`.\\bombyx-recovery.exe self-update` on Windows). After recovery, you can
+request another attempt with `bombyx self-update --retry <tag>`.
 
 ## Register a project
 

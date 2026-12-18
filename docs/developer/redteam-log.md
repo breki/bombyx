@@ -4,6 +4,17 @@ Security (Red Team) review findings. Newest first.
 
 ---
 
+### rt-2026-12-18-disk-warning-windows-mount-point
+
+**Category:** Correctness
+
+The Windows disk warning measures PowerShell drive roots. When a build
+or temporary directory is on a volume mounted beneath a drive root,
+the warning can miss that volume's usage. Resolve each checked path to
+its containing volume and verify with a directory mount on Windows.
+
+---
+
 ### rt-2026-10-20-windows-build-skips-timeout-check
 
 **Category:** Missing prerequisite check

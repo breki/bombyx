@@ -31,9 +31,13 @@ mod frontend_fmt;
 #[cfg(feature = "frontend")]
 mod frontend_test;
 mod helpers;
+mod release_licenses;
 #[cfg(feature = "template-tools")]
 mod sync;
 mod validate;
+mod vault_skeleton;
+
+use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use rustbase_xtask::cli::{self, LibCommand};
@@ -54,6 +58,15 @@ struct Cli {
 enum XCommand {
     #[command(flatten)]
     Lib(LibCommand),
+    /// Generate verified third-party attribution for a Bombyx release
+    ReleaseLicenses {
+        /// Output file for the generated attribution
+        #[arg(long)]
+        out: PathBuf,
+        /// Target triple (defaults to the host)
+        #[arg(long)]
+        target: Option<String>,
+    },
     /// Run fmt + clippy + tests + coverage + duplication
     Validate {
         /// Check formatting read-only (`fmt --check`)
@@ -148,6 +161,27 @@ enum XCommand {
         /// The `last-synced` SHA from `.template-sync.toml`
         last_synced: String,
     },
+    /// Build a new KeePassXC vault of empty entries for a bombyx
+    /// project, under a random passphrase that must be changed on
+    /// first use (the `/bombyx-onboard` command writes the spec)
+    VaultSkeleton {
+        /// Spec file: one `NAME = Group/Entry | note` per line
+        #[arg(long)]
+        spec: PathBuf,
+        /// Path of the new vault; refused if something is there
+        #[arg(long)]
+        database: PathBuf,
+        /// Project name, stored as the vault's name
+        #[arg(long)]
+        name: String,
+        /// Entry to hold the repository deploy key
+        #[arg(long)]
+        deploy_key: Option<String>,
+        /// Generate an ed25519 key pair and attach the private key
+        /// to the `--deploy-key` entry
+        #[arg(long, requires = "deploy_key")]
+        generate_deploy_key: bool,
+    },
 }
 
 fn main() {
@@ -155,6 +189,9 @@ fn main() {
 
     let result = match cli.command {
         XCommand::Lib(cmd) => cli::run(cmd, &tasks_config()),
+        XCommand::ReleaseLicenses { out, target } => {
+            release_licenses::write(&tasks_config(), &out, target.as_deref())
+        }
         XCommand::Validate { check } => validate::validate(check),
         #[cfg(feature = "frontend")]
         XCommand::FrontendCheck => frontend_check::frontend_check_cmd(),
@@ -199,6 +236,19 @@ fn main() {
         XCommand::SyncCandidates { last_synced } => {
             sync::sync_candidates(&last_synced)
         }
+        XCommand::VaultSkeleton {
+            spec,
+            database,
+            name,
+            deploy_key,
+            generate_deploy_key,
+        } => vault_skeleton::vault_skeleton(&vault_skeleton::Request {
+            spec: &spec,
+            database: &database,
+            name: &name,
+            deploy_key: deploy_key.as_deref(),
+            generate_key: generate_deploy_key,
+        }),
     };
 
     if let Err(e) = result {

@@ -154,13 +154,11 @@ reference.
 bombyx self-update
 ```
 
-This finds the newest release tag, downloads the archive for your
-platform, checks it against the release's `SHA256SUMS`, and only then
-replaces the installed binary. Verification fails closed: a missing or
-mismatched checksum refuses the update, and there is no flag to skip
-it. It never installs a pre-release and never downgrades.
-[docs/quickstart.md](docs/quickstart.md) shows the manual
-download-and-verify that `self-update` automates.
+Official binaries check the SSH signature on a stable release tag and
+the archive against the release's `SHA256SUMS` before replacing the
+installed binary. The updater keeps a recovery copy and restores it if
+the installation fails. It never downgrades. For local builds and
+interrupted updates, see [docs/quickstart.md](docs/quickstart.md).
 
 ## Development
 
@@ -177,6 +175,10 @@ cargo run -p bombyx -- --dry-run up myproject
 Gates: clippy pedantic with zero warnings, 90% coverage (85% per
 module), <= 6% duplication, RUSTSEC clean, and a 14-day dependency
 cooldown.
+
+For coding agents, [AGENTS.md](AGENTS.md) covers Codex setup and the
+repo skills, such as `$architect`. [CLAUDE.md](CLAUDE.md) covers
+Claude Code and the repository's development conventions.
 
 ## Status
 

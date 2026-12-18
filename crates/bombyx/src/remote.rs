@@ -1336,19 +1336,35 @@ pub fn remove_dir(cfg: &Config, dir: &str) -> RemoteCommand {
 ///
 /// **A Windows guest takes a different route**, because it has no
 /// `sudo -u` that keeps the terminal: the VM host logs in as the
-/// agent directly. `windows::shell_script` says how and why.
+/// agent directly. `windows::interactive_script` says how and why.
 #[must_use]
 pub fn shell_into_vm(cfg: &Config) -> RemoteCommand {
+    interactive_guest(cfg, &[])
+}
+
+/// Open a guest shell or start a program as the configured guest user.
+#[must_use]
+pub fn interactive_guest(cfg: &Config, program: &[&str]) -> RemoteCommand {
     if cfg.vm.guest == Guest::Windows {
-        return transport(cfg, &windows::shell_script(cfg), Tty::Allocate);
+        return transport(
+            cfg,
+            &windows::interactive_script(cfg, program),
+            Tty::Allocate,
+        );
     }
-    let guest = as_guest_user(
-        cfg,
-        r#"cd "$HOME/$1" || cd; exec "$SHELL" -l"#,
-        &[cfg.project.as_str()],
-        SHELL_ADVICE,
-        "exec \"$SHELL\" -l",
-    );
+    let args = std::iter::once(cfg.project.as_str())
+        .chain(program.iter().copied())
+        .collect::<Vec<_>>();
+    let script = if program.is_empty() {
+        r#"cd "$HOME/$1" || cd; exec "$SHELL" -l"#
+    } else {
+        r#"cd "$HOME/$1" || exit; shift
+/bin/bash -ilc 'exec "$@"' bash "$@" && exit 0
+printf '%s\n' 'bombyx: agent exited with an error; opening a guest shell' >&2
+exec "$SHELL" -l"#
+    };
+    let guest =
+        as_guest_user(cfg, script, &args, SHELL_ADVICE, "exec \"$SHELL\" -l");
     vagrant_in(
         cfg,
         &cfg.remote_project_dir(),
