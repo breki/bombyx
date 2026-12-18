@@ -1,11 +1,11 @@
 name: Release
 
-# Fires on the annotated tag that `/release` creates. That is the
-# whole trigger: bombyx is installed with `cargo install`, so a
-# release is the tag, and there is nothing to deploy afterwards.
+# A manual run checks the branch. Only a signed release tag can
+# build and publish artifacts.
 on:
   push:
     tags: [ "v*.*.*" ]
+  workflow_dispatch:
 
 # Read by default, and write **only** on the job that publishes.
 #
@@ -66,6 +66,8 @@ jobs:
     name: Coverage, duplication and audit
     needs: ci
     runs-on: ubuntu-latest
+    outputs:
+      verified-commit: ${{ steps.signed-tag.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
 
@@ -82,14 +84,14 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cargo/bin
-          key: ${{ runner.os }}-gate-tools-v1
+          key: ${{ runner.os }}-gate-tools-llvm-cov-0.9.1-dupes-0.2.1
 
       - name: Install gate tools
         run: |
-          command -v cargo-llvm-cov >/dev/null ||
-            cargo install --locked cargo-llvm-cov
-          command -v code-dupes >/dev/null ||
-            cargo install --locked code-dupes
+          cargo install --locked cargo-llvm-cov@0.9.1
+          cargo install --locked code-dupes@0.2.1
+          cargo llvm-cov --version
+          code-dupes --version
 
       # `cargo-audit` is installed separately and **never from the
       # cache**, because it is the tool the security gate consists
@@ -132,8 +134,22 @@ jobs:
       - name: Security audit
         run: cargo xtask audit
 
+      - name: Verify the release tag
+        id: signed-tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          git show origin/main:.github/release-signers | cmp - .github/release-signers
+          cargo xtask verify-release-tag "$GITHUB_REF_NAME"
+          commit=$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")
+          test "$commit" = "$(git rev-parse HEAD)"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.target }})
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: gates
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -155,6 +171,8 @@ jobs:
             runner: macos-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gates.outputs.verified-commit }}
 
       - name: Install Rust
         run: |
@@ -176,7 +194,12 @@ jobs:
       # the dependency set that passed the release gate -- which
       # is also what the 14-day cooldown is protecting.
       - name: Build release binary
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          export BOMBYX_RELEASE_COMMIT BOMBYX_RELEASE_SIGNERS
+          BOMBYX_RELEASE_COMMIT=$(git rev-parse "HEAD^{commit}")
+          BOMBYX_RELEASE_SIGNERS=$(cat .github/release-signers)
+          cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Determine archive name
         id: archive
@@ -243,13 +266,16 @@ jobs:
 
   release:
     name: Publish Release
-    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [gates, build]
     runs-on: ubuntu-latest
     # The one job that needs to write, so the only one that can.
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gates.outputs.verified-commit }}
 
       - name: Download all artifacts
         uses: actions/download-artifact@v8

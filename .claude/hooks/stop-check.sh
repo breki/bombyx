@@ -35,7 +35,7 @@ set -euo pipefail
 # If Claude is already fixing issues from a previous hook
 # run, skip re-checking to avoid fix-fail cycles.
 input="$(cat)"
-if echo "$input" | grep -q '"stop_hook_active"'; then
+if grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true' <<<"$input"; then
   exit 0
 fi
 

@@ -1,6 +1,6 @@
 ---
 description: Cut a SemVer release from accumulated [Unreleased] CHANGELOG entries
-allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git add:*), Bash(git commit:*), Bash(git tag:*), Bash(git describe:*), Bash(cargo xtask validate*), Bash(cargo xtask audit*), Bash(cargo xtask version-sync*), Bash(cargo clippy:*), Bash(cargo update:*), Read, Edit, AskUserQuestion
+allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git add:*), Bash(git commit:*), Bash(git tag:*), Bash(git describe:*), Bash(cargo xtask validate*), Bash(cargo xtask audit*), Bash(cargo xtask version-sync*), Bash(cargo xtask verify-release-tag:*), Bash(cargo clippy:*), Bash(cargo update:*), Read, Edit, AskUserQuestion
 ---
 
 Cut a SemVer release: bump the version, promote the
@@ -29,6 +29,8 @@ step for a release to gate.
    a release commit should contain only the release
    bookkeeping; mixing it with substantive code makes
    the tag dishonest about what was reviewed.
+   Confirm the repository has an enrolled release signer and the
+   operator has configured that SSH signing key before editing versions.
 
 2. **Check `[Unreleased]` has content** -- Read
    `CHANGELOG.md`. If the `[Unreleased]` section is empty
@@ -186,12 +188,10 @@ step for a release to gate.
       )"
       ```
 
-12. **Tag** -- create an **annotated** tag:
-    `git tag -a vX.Y.Z -m "Release vX.Y.Z"`. Do **not**
-    use a lightweight tag (`git tag vX.Y.Z`) -- the
-    deploy guard runs `git describe --exact-match
-    --match 'v*' HEAD`, which only sees annotated tags
-    by default. Do not push; the user pushes when ready.
+12. **Tag** -- create an SSH-signed annotated tag:
+    `git tag -s vX.Y.Z -m "Release vX.Y.Z"`. Verify it with
+    `cargo xtask verify-release-tag vX.Y.Z` against the project's
+    trusted release signers. Do not push; the user pushes when ready.
 
 13. **Tell the user what to do next** -- print:
     - The new version and tag name

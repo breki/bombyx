@@ -21,7 +21,14 @@ and this project adheres to
 
 ### Changed
 
+- Official binaries verify SSH-signed release tags and archive checksums before
+  self-update, and can restore the previous executable after an interrupted
+  installation.
+
 ### Fixed
+
+- Upgrade serde_json to 1.0.157 for RUSTSEC-2026-0649, RUSTSEC-2026-0650, and
+  RUSTSEC-2026-0659.
 
 ### Removed
 

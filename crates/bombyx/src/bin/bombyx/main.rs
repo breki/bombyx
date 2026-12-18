@@ -37,6 +37,8 @@ use bombyx::update::{self, asset};
 use clap::{Args, Parser, Subcommand};
 use tempfile::TempDir;
 
+mod transactional_update;
+
 #[derive(Parser)]
 #[command(name = "bombyx", version, about)]
 struct Cli {
@@ -57,13 +59,17 @@ struct Cli {
 enum Cmd {
     /// Update this bombyx binary to the newest release
     ///
-    /// Downloads the release archive for this platform and
-    /// verifies it against the release's `SHA256SUMS` before
-    /// replacing the binary. Refuses rather than installing
-    /// anything it cannot verify, never installs a pre-release,
-    /// and never downgrades a local build that is newer than any
-    /// release. Needs `git`, `curl` and `tar`.
-    SelfUpdate,
+    /// Checks the signed release tag and archive checksum before replacing
+    /// an official binary, retaining a recovery copy during activation.
+    /// Needs `git`, `ssh-keygen`, `curl` and `tar`.
+    SelfUpdate {
+        /// Retry a previously failed stable release such as v1.2.3.
+        #[arg(long, value_name = "TAG")]
+        retry: Option<String>,
+    },
+
+    #[command(hide = true)]
+    ReleaseIdentity,
 
     /// List the registered projects and what their VMs are doing
     ///
@@ -429,13 +435,23 @@ fn run() -> Result<Ran> {
     // `list` arm rather than after it.
     let registry = cli.config.or_else(bombyx::config::registry_file);
     let vm = match cli.command {
-        Cmd::SelfUpdate => return self_update(cli.dry_run),
+        Cmd::SelfUpdate { retry } => {
+            return transactional_update::dispatch(
+                cli.dry_run,
+                retry.as_deref(),
+            );
+        }
+        Cmd::ReleaseIdentity => return transactional_update::print_identity(),
         Cmd::List { offline, tsv } => {
             return list_run(offline, tsv, registry.as_deref(), cli.dry_run);
         }
         Cmd::Vm(vm) => vm,
     };
 
+    run_vm(&vm, registry, cli.dry_run)
+}
+
+fn run_vm(vm: &VmCmd, registry: Option<PathBuf>, dry_run: bool) -> Result<Ran> {
     // Required and checked by clap, so it is a `ProjectName` by
     // now. `Config::load_project` takes the checked value and
     // cannot be reached with anything else.
@@ -511,15 +527,12 @@ fn run() -> Result<Ran> {
         ),
     }
 
-    let action = action_of(&vm)?;
-    let program = guest_program(&vm, &cfg)?;
+    let action = action_of(vm)?;
+    let program = guest_program(vm, &cfg)?;
     let start_shell = matches!(vm, VmCmd::Shell { start: true, .. });
     if let VmCmd::Destroy { yes, .. } = vm {
         let stdin = std::io::stdin();
-        let flags = DestroyFlags {
-            yes,
-            dry_run: cli.dry_run,
-        };
+        let flags = DestroyFlags { yes: *yes, dry_run };
         let terminals = Terminals {
             stdin: stdin.is_terminal(),
             stderr: std::io::stderr().is_terminal(),
@@ -588,7 +601,7 @@ fn run() -> Result<Ran> {
     // `dry_run` themselves, so they come before the generic dry-run
     // line below.
     if matches!(action, Action::Up) {
-        return up_run(&cfg, tty, &staged, cli.dry_run);
+        return up_run(&cfg, tty, &staged, dry_run);
     }
     if let Action::Shell(secrets) = action {
         return connect_run(
@@ -598,11 +611,11 @@ fn run() -> Result<Ran> {
             &staged,
             &program,
             start_shell,
-            cli.dry_run,
+            dry_run,
         );
     }
     if let Action::Provision(clone_update) = action {
-        return provision_run(&cfg, clone_update, tty, &staged, cli.dry_run);
+        return provision_run(&cfg, clone_update, tty, &staged, dry_run);
     }
 
     // Every other action renders its dry run the same way, through
@@ -611,7 +624,7 @@ fn run() -> Result<Ran> {
     // paths are exclusive: a dry run never builds the probe
     // structs, and a live run never builds their command lines
     // twice.
-    if cli.dry_run {
+    if dry_run {
         return execute(&plan(&action, &cfg, tty, &staged), true);
     }
     if matches!(action, Action::Doctor) {
@@ -631,57 +644,22 @@ fn run() -> Result<Ran> {
 /// The tag list is fetched even for a dry run: it changes nothing
 /// locally, and a dry run that skipped it could only print a
 /// guess at the version.
-fn self_update(dry_run: bool) -> Result<Ran> {
-    let current = update::Version::parse(update::CURRENT).ok_or_else(|| {
-        anyhow!("this build's version {:?} is not X.Y.Z", update::CURRENT)
-    })?;
-
+fn self_update_preview() -> Result<Ran> {
+    let current = update::Version::parse(update::CURRENT)
+        .context("this build has an invalid release version")?;
     let list = update::list_releases_command();
-    if dry_run {
-        println!("{list}");
-    }
+    println!("{list}");
     let Some(latest) = newer_release(current, &list)? else {
         return Ok(Ran::Ok);
     };
-
-    let triple = asset::target_triple().ok_or_else(|| {
-        anyhow!(
-            "no release is published for {}/{}; build from source \
-             instead:\n  {}",
-            std::env::consts::ARCH,
-            std::env::consts::OS,
-            update::install_command(latest)
-        )
-    })?;
-    let dir = target_dir(latest)?;
+    let triple = asset::target_triple()
+        .context("no release archive for this platform")?;
     let work = TempDir::new().context("creating a temp directory")?;
     let plan = asset::plan(latest, triple, work.path());
-
-    if dry_run {
-        for cmd in plan.steps() {
-            println!("{cmd}");
-        }
-        return Ok(Ran::Ok);
+    println!("# Installation also requires a trusted SSH release signature");
+    for cmd in plan.steps() {
+        println!("{cmd}");
     }
-
-    println!("bombyx: updating {current} -> {latest}");
-    let sums = fetch_verified(&plan, latest)?;
-
-    if !ran_ok(&plan.extract)? {
-        bail!("extracting {} failed", plan.archive);
-    }
-    asset::confirm_unchanged(&plan.archive_path, &sums, &plan.archive)?;
-
-    let placed = update::place(&plan.extracted, &dir, &run_id())?;
-    // Both sentences come from the library, where a test can read
-    // them. The wording of each is explained beside it.
-    for notice in [placed.sweep_notice(), placed.leftover_notice()]
-        .into_iter()
-        .flatten()
-    {
-        eprintln!("bombyx: {notice}");
-    }
-    println!("bombyx: updated to {latest} in {}", dir.display());
     Ok(Ran::Ok)
 }
 

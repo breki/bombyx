@@ -47,6 +47,13 @@ workflows:
 - Use a writable temporary directory for the Claude scratchpad. Deliver
   requested artifacts at their intended paths and report if opening a
   local file in a browser was unavailable.
+- Use `Codex` with the actual model and date in the shared commit footer
+  when Codex prepares the commit.
+
+Codex reviewer roles in `.codex/agents/` read the shared briefs in
+`.claude/agents/`. The Codex Stop hook calls the shared Claude check
+script. Review and trust it with `/hooks` before relying on it. Run
+`bash .claude/hooks/stop-check.test.sh` to test the bridge offline.
 
 When adding, renaming or removing a Claude command or project skill,
 update the matching Codex skill directory in the same change. Put

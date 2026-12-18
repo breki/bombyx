@@ -286,6 +286,23 @@ fn a_windows_shell_logs_in_as_the_agent_in_one_hop() {
     );
 }
 
+#[test]
+fn a_windows_agent_launch_quotes_arguments_and_can_fall_back_to_the_shell() {
+    let mut cfg = cfg();
+    cfg.vm.guest = crate::config::Guest::Windows;
+    let cmd = interactive_guest(&cfg, &["codex", "-c", "name=O'Brien"]);
+    let expected = crate::powershell::encoded_command(
+        "Set-Location -LiteralPath (Join-Path $env:USERPROFILE 'myproject') \
+         -ErrorAction Stop; & 'codex' '-c' 'name=O''Brien'; \
+         if ($? -and $LASTEXITCODE -eq 0) { exit 0 }; \
+         Write-Warning 'Agent exited with an error. Opening a guest shell.'",
+    );
+    assert!(
+        remote_script(&cmd)
+            .contains(&format!("-NoExit -EncodedCommand {expected};"))
+    );
+}
+
 /// How long a Windows guest command may be once vagrant has
 /// wrapped it. vagrant 2.4.9's `ssh_run.rb` prefixes the text and
 /// encodes it as UTF-16LE base64 for `powershell -encodedCommand`,

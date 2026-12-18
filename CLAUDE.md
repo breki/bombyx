@@ -97,7 +97,7 @@ longer exist locally.
 
 **The gates live in a library.** Every `cargo xtask` gate is
 code in `rustbase-xtask`, a crates.io dependency of `xtask`
-(`0.1`, pinned in `xtask/Cargo.toml` and `Cargo.lock`), built
+(`0.3`, pinned in `xtask/Cargo.toml` and `Cargo.lock`), built
 from the rustbase template's library crate. Its source
 is on docs.rs and under `~/.cargo/registry/src/` after a build;
 `xtask/src` holds only the glue and this project's settings.
@@ -569,8 +569,8 @@ Committing and releasing are separate:
   bumps `crates/bombyx/Cargo.toml`, promotes `[Unreleased]` to
   a dated section, runs `cargo xtask validate` as the
   **release gate**, commits the bookkeeping, and creates an
-  **annotated** tag (`git tag -a vX.Y.Z`, so the tag carries a
-  date and author and is what `git describe` finds).
+  SSH-signed annotated tag (`git tag -s vX.Y.Z`), verified against
+  the repository's enrolled release signers.
 
 There is no deploy step. bombyx is a CLI installed with
 `cargo install`, so a release is the tag -- nothing is
