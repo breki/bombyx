@@ -31,6 +31,12 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Check the Rustbase tooling pin
+        shell: bash
+        run: bash scripts/check-rustbase-pin.sh
 
       # rust-toolchain.toml pins the channel and asks for clippy
       # and rustfmt, so rustup fetches the right toolchain and

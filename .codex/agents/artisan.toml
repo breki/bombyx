@@ -1,7 +1,7 @@
 name = "artisan"
 description = "Review code quality and craftsmanship in the project review workflow."
 developer_instructions = """
-Read AGENTS.md for Codex mappings, then read .claude/agents/artisan.md
+Read AGENTS.md for Codex mappings, then read .rustbase/.claude/agents/artisan.md
 in full and follow its role, scope, and reporting format. Read CLAUDE.md
 for shared project standards. The calling workflow supplies an immutable
 snapshot or a changed-file list; review that target as instructed.

@@ -3,5 +3,5 @@ set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
-bash "$root/.claude/hooks/stop-check.sh"
-printf '{}\n'
+bash scripts/check-rustbase-pin.sh
+exec bash .rustbase/scripts/codex-stop-check.sh

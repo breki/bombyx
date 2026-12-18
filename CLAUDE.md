@@ -3,6 +3,12 @@
 This file provides guidance to Claude Code (claude.ai/code)
 when working with code in this repository.
 
+Before using shared workflows, run `bash scripts/check-rustbase-pin.sh`
+from this worktree. Read the shared canon from the verified pin.
+See `docs/ai-agents/codex.md` for setup and pin updates.
+
+@.rustbase/docs/ai-agents/shared-canon.md
+
 ## Writing
 
 Write like a person explaining something to a colleague. Plain
@@ -44,12 +50,6 @@ drop the incident -- git history holds that. The model is
 `docs/developer/supply-chain.md`: mechanism first, plain, no
 anecdote. A doc that reads as a report of what went wrong has
 regrown the manner this corpus was cut free of.
-
-This manual is always loaded, so every line costs each session.
-Keep it near 900 lines: when a section grows past its rule into
-reference detail or a retold incident, move that detail to
-`docs/` and leave the rule. Run `wc -l CLAUDE.md`
-to check.
 
 Begin every chat reply with a summary under forty words,
 wrapped in `[short]` and `[/short]` tags on their own lines,
@@ -167,26 +167,6 @@ confirm.
 .\build.ps1 clean         # clean artifacts
 ```
 
-## Canon vs memory
-
-Two places hold durable guidance, and they are not
-interchangeable:
-
-- **Canon** -- this `CLAUDE.md`, `.claude/` skills and
-  commands. Tracked in git, reviewed, shared across machines
-  and teammates and fresh clones.
-- **Memory** -- per-user auto-memory (e.g.
-  `~/.claude/.../memory/`). Per-machine, never committed,
-  invisible to everyone else.
-
-**Default to canon.** A rule others would benefit from -- a
-workflow convention, a project constraint, a lesson from a
-review -- belongs in canon. Reserve memory for genuinely
-user-specific items: one operator's preferences, their
-role, corrections that have not generalized yet. When a memory
-entry matures into a shared rule, promote it to canon and delete
-the memory copy so the two do not drift.
-
 ## Environment Constraints
 
 Machine-level assumptions, so the assistant does not reach
@@ -219,7 +199,7 @@ for tools that are not present:
   directory makes `localhost:<port>` inside the guest reach
   `<addr>:<port>` on the VM host, with no firewall change.
 - **Scripting**: use PowerShell, Bash, or Rust (`xtask`).
-  Keep non-trivial logic in `xtask` -- see "Shell wrappers".
+  Keep non-trivial logic in `xtask` under the shared shell rules.
 - **Do not grep canon prose for a phrase.** Every markdown
   file here wraps at 80 columns, so a phrase you remember as
   one line is usually split across two and `grep` matches
@@ -337,45 +317,9 @@ for tools that are not present:
 
 ## Collaboration
 
-**Writing** is at the top of this file and applies to
-everything here as well.
-
-- **Write plainly.** One idea per sentence; lead with the
-  concrete example, then the rule; prefer plain words
-  ("reminder" over "forcing function").
-- **Narrate the work as it happens.** Before each meaningful
-  tool call or step, say in one short sentence what is about
-  to happen and why. Do not batch silently and only speak at
-  the end -- a run of silent tool calls reads as "lost". This
-  holds regardless of the active output style.
-- **Do not poll for a subagent. Wait for the notification.**
-  The harness reports an `Agent` call's completion on its own,
-  so a `sleep`-loop waiting on a reviewer only burns turns and
-  can background itself on its own timeout. Say in one sentence
-  that the reviewer is running, then stop; start other work
-  only when it touches no file the reviewer is reading.
-- **Lead with context before a decision-making question,
-  and show concrete artifacts** -- for a technical choice
-  (grammar, API shape, data layout), write out what each
-  option looks like (side-by-side snippets / diffs) *before*
-  the `AskUserQuestion`. Option labels summarize choices the
-  user has already seen, not the first encounter.
-- **`AskUserQuestion`: explain in layman's terms, short.**
-  The lead prose must be readable by a non-expert: no
-  internal type names, file paths, or API names in the
-  problem statement (save those for the option
-  descriptions). It states *what the decision means*, not
-  *how it is implemented*.
-- **Recommend, do not survey.** When you have a defensible
-  preference, put it first and label it "(Recommended)", and
-  give the one-line reason. An evenly weighted menu pushes the
-  judgement back onto the user and usually costs a round-trip.
-  Ask without a recommendation only when the choice genuinely
-  turns on preference or context you do not have.
-- **Keep a fix honest before review.** Fix or log a gap your own
-  summary names, make a deliberate break compile, and read a
-  tool's source before trusting its file;
-  `docs/developer/working-rules.md` gives each rule's reason.
+Follow the pinned collaboration procedure. Stop when a question
+needs the operator's answer. Preserve the Bombyx verification
+requirements when reporting results.
 
 ## Coding Standards
 
@@ -472,136 +416,27 @@ everything here as well.
   deliberate. Stale help text is a false claim about what the
   tool does.
 
-## Test-Driven Development
-
-TDD is the default discipline for functional changes, but the
-strict red/green ceremony applies only where it produces signal.
-Distinguish two cases:
-
-**Behaviour change** -- new logic in existing code, a bug fix in
-shipped code, a new state transition, an edge-case branch in a
-function whose other branches already have tests:
-
-1. **Red** -- write a failing test that describes the expected
-   behaviour
-2. **Green** -- write the minimal code to make the test pass
-3. **Refactor** -- clean up while keeping tests green
-
-Here the pre-implementation failure is real signal: it proves
-the test exercises the new path and that the surrounding code was
-not already covering it. Run `cargo xtask test` after each step.
-
-**Structural addition** -- a new self-contained module, a new
-helper function, a new enum variant with no callers yet, a new
-xtask subcommand with embedded unit tests:
-
-Write test and implementation together as a single unit; the
-whole unit lands or does not. Strict red/green here is theatre --
-the unit is too small to meaningfully fail-then-pass. Scope this
-carve-out narrowly to **pure data declarations** (enums/structs
-with derived traits and no behaviour). The moment a "new module"
-or "new helper" carries real logic -- an `apply`/`inverse`, a
-branch, a match -- it is a behaviour change: write the failing
-test first, or you ship uncovered branches. If unsure, default to
-the behaviour-change discipline; the cost of an unnecessary red
-step is low, the cost of skipping a real one is high.
-
-**Ask before testing something that is not the program.** The
-rules above say how to write a test once we have decided it
-should exist; they do not decide that. When the *subject under
-test* is a repository document, a rendered transcript, a file
-layout or a build artifact -- rather than a function bombyx runs
--- call `AskUserQuestion` before writing it. Put the choice in
-the lead prose and the file names in the option descriptions,
-which is what **Collaboration** asks of every question.
-
-The tell is on the assertion side: **a test whose assertions need
-their own parser is testing the parser.** bombyx contains the
-parser for a config file, so "does this sample load" has a
-contract behind it; no parser exists for a rendered `doctor`
-report, so "does this transcript look right" cannot. That is why
-the sample-config check survives as one `include_str!` of
-`config.toml.sample`, and why three tests that scanned rendered
-terminal output and hand-written prose were deleted: rendered
-output offers no contract to assert against, so the checks never
-converged. Auxiliary code is where this costs the most, because
-nobody is waiting for the test and nobody notices what it costs
-to keep. Ask.
-
-**This does not touch ordinary tests.** A function in
-`crates/bombyx/src`, a helper in `xtask`, a new `Action`
-variant: those follow the red/green rules above and Definition of
-Done item 1, with no question asked. Developer tooling is not the
-trigger; the subject is.
-
-**Input guards: enumerate the family first.** When adding a check
-that rejects bad input, write the test table before the check,
-listing the whole family the guard claims to cover -- for a path
-that means `.`, `..`, empty, unrooted, too shallow, doubled and
-trailing slash. Fixing only the case that prompted the work is
-how a guard comes to claim more than it does: a `remote_root`
-check once rejected `..` but not `.`, and `/.` defeated it in
-five characters.
-
 ## Commits and releases
 
-**All commits must go through the `/commit` skill.**
-Never use `git commit` directly. No "Co-Authored-By",
-no emoji. (The sole exception is `/release`, which makes
-one direct bookkeeping commit for the version bump.)
-
-Committing and releasing are separate:
-
-- **`/commit`** is a save-point. It updates the
-  `CHANGELOG.md` `[Unreleased]` block and commits. It does
-  **no reviewing** -- see **Reviewing is its own process**
-  below. It does **not** bump the version, touch `Cargo.lock`,
-  or run `cargo xtask validate` -- multiple commits land
-  between releases, and forcing each one to make a SemVer
-  decision turns the version field into accounting rather than
-  a description of what users run. Run `cargo xtask validate`
-  manually when you want the full gate on a work-in-progress.
-
-- **`/release`** is the sole version-bumper. It infers the
-  bump from the accumulated `[Unreleased]` entries
-  (`**BREAKING:**` or a non-empty `### Removed` -> major,
-  `### Added` -> minor, else patch; override available),
-  bumps `crates/bombyx/Cargo.toml`, promotes `[Unreleased]` to
-  a dated section, runs `cargo xtask validate` as the
-  **release gate**, commits the bookkeeping, and creates an
-  SSH-signed annotated tag (`git tag -s vX.Y.Z`), verified against
-  the repository's enrolled release signers.
-
-There is no deploy step. bombyx is a CLI installed with
-`cargo install`, so a release is the tag -- nothing is
-pushed to a server afterwards.
+Use the shared commit and release procedures. Bombyx selects
+manual review timing in `.rustbase-review`.
 
 ### Reviewing is its own process
 
-`/review` reviews, `/commit` commits, and neither calls the
-other. Nothing requires a review: reach for `/review` when you
-want work hardened before it becomes a commit, and skip it when
-you do not.
+Use the shared staged review when the operator requests it.
+Follow Bombyx's **Definition of Done** for changes to VM commands.
+Keep project findings in Bombyx's review logs.
 
-That split is deliberate. Running the reviews inside `/commit`
-made every `/commit` a multi-round session -- fixes needing
-their own commits, the reviewers firing again on each -- and a
-save-point should be cheap. The reviewers do get one thing:
-**the reviewers get an immutable target.** Reviewing a live
-working tree means reviewing something that changes while they
-read it, and this repo has had a reviewer report against a tree
-that no longer compiled, because fixes for its own earlier
-findings landed underneath it. `/review` under **Snapshot**
-holds how it does that.
+### Release settings
 
-**Stop when we would not fix anything the round found** -- every
-finding deferred or declined. Do not keep going for a clean
-sheet: reviewers always find something, and the stopping rule is
-agreement on what matters. Do not read a falling finding count
-as progress either: a round's fixes make the next round's
-findings, so the count flattens out well above zero. `/review`
-under **What earns another round** lists the conditions and the
-three-round cap.
+- Primary package `bombyx` and manifest `crates/bombyx/Cargo.toml`.
+- Cross-target lint covers Windows MSVC x86-64, Linux x86-64,
+  and macOS AArch64. Release CI also builds macOS x86-64.
+- Require the enrolled SSH signer and verify the tag with
+  `cargo xtask verify-release-tag vX.Y.Z`. The operator pushes it.
+- Publish platform archives and `SHA256SUMS` from release CI.
+  Only a verified tag push can publish. Manual runs validate.
+  Self-update requires the signed tag and the archive checksum.
 
 ## Definition of Done
 
@@ -658,32 +493,6 @@ gate checks, why the order runs the cheap static gates before the
 expensive dynamic ones before the network audit, and why the doc
 gate runs rustdoc twice.
 
-## Semantic Versioning
-
-Follow [Semantic Versioning 2.0.0](https://semver.org/):
-
-- **MAJOR** -- breaking changes
-- **MINOR** -- new features, backwards-compatible
-- **PATCH** -- bug fixes, documentation, internal refactors
-
-The version lives in `crates/bombyx/Cargo.toml` and is
-the **single source of truth**. `/release` is the only thing
-that changes it; it computes the bump from the accumulated
-`[Unreleased]` CHANGELOG entries (see "Commits and releases").
-
-## Release Notes
-
-Maintain `CHANGELOG.md` using the
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-format. Group changes under: **Added**, **Changed**,
-**Fixed**, **Removed**.
-
-Always keep an `[Unreleased]` section at the top. `/commit`
-appends bullets there (marking breaking changes with a
-leading `**BREAKING:**`); `/release` promotes the whole
-block to a dated `## [X.Y.Z] - YYYY-MM-DD` section and opens
-a fresh empty `[Unreleased]` above it.
-
 ## Skills
 
 | Skill | Purpose |
@@ -714,30 +523,6 @@ a fresh empty `[Unreleased]` above it.
 Every skill above is defined under `.claude/` in this repo except
 `/simplify`, which is a global built-in and has no file here.
 
-## Template tooling: determinism vs judgment
-
-The template-maintenance workflows (`/template-sync`,
-`/template-backfeed`, `/template-improve`) split their work
-into two kinds, and the split matters:
-
-- **Determinism -- belongs in `cargo xtask`.** Delta
-  determination (what changed since a watermark / SHA), log
-  bookkeeping (appending an entry, minting an ID, dedup), and
-  exclude-set filtering are mechanical, so they run as
-  unit-tested `cargo xtask` commands rather than an LLM scan of
-  a growing markdown file -- which would be unbounded cost and
-  would drift on format.
-- **Judgment -- belongs to the LLM.** Categorizing a change,
-  deciding apply/skip, merging code, writing prose. This is
-  what the commands hand back to the agent.
-
-Concretely: `backfeed-diff` (delta since the ledger watermark),
-`backfeed-record` (advance the watermark), `feedback-add`
-(append with a `tf-<date>-<slug>` ID), and `sync-candidates`
-(categorized diff minus the never-sync set) own the determinism;
-the slash commands own the judgment. When extending these
-workflows, keep new mechanical work in xtask with tests.
-
 ## Template Sync
 
 This project tracks its template origin in
@@ -752,41 +537,9 @@ updates while preserving your project's customizations.
 
 ## Template Feedback
 
-This project was generated from the
-[rustbase](https://github.com/breki/rustbase) template.
-When you notice anything in the template-provided files
-that is suboptimal, incorrect, outdated, or could be
-improved, log it in `docs/developer/template-feedback.md`.
-
-Examples of what to log:
-- Dependency versions that needed immediate updating
-- Config that didn't work out of the box
-- Patterns that had to be reworked early on
-- Missing features that every project ends up adding
-- Conventions that turned out to be impractical
-- Unnecessary boilerplate that was deleted
-
-This feedback will be used to improve the template for
-future projects.
-
-The file uses two sections (see its header for
-section semantics): **Open divergences** (gaps the
-project intentionally keeps) and **Suggestions to flow
-back to the template**. A resolved divergence is removed
-rather than filed, since the file holds live work only.
-`/template-improve` routes new entries into the
-appropriate section by calling `cargo xtask feedback-add`,
-which mints a stable `tf-<yyyy-mm-dd>-<slug>` ID, inserts
-at the section top, and dedups -- the file is never
-hand-edited.
-
-`/template-backfeed` (template repo only) pulls a
-downstream's feedback back upstream. It uses a watermark in
-`docs/developer/backfeed-ledger.toml` (one table per
-downstream, machine-owned by `cargo xtask backfeed-record`)
-so each run evaluates only feedback newer than the last, via
-`cargo xtask backfeed-diff` -- it never re-scans the whole
-downstream file.
+Record Bombyx's template divergences and upstream suggestions
+in `docs/developer/template-feedback.md` through `/template-improve`.
+Keep the local review logs and backlog in this repository.
 
 ## Build and toolchain recipes
 
@@ -806,40 +559,6 @@ recipes exist to protect: production crates keep
 `[lints] workspace = true` and stay `unsafe`-forbidden, and a
 coverage exclusion covers the I/O leaf, never the orchestrator
 around it.
-
-## Shell wrappers: bash and PowerShell twins
-
-This template targets Windows, Linux, and macOS as
-first-class platforms. The convention for cross-shell
-tooling is: **non-trivial logic lives in `cargo
-xtask`; shell files (`scripts/*.sh`, `*.ps1`) are
-thin wrappers only.** This keeps a bugfix from having
-to land twice in two languages whose semantics drift
-(quoting, exit codes, error handling).
-
-The canonical wrapper shapes are:
-
-```bash
-# scripts/foo.sh
-#!/usr/bin/env bash
-set -euo pipefail
-exec cargo xtask foo -- "$@"
-```
-
-```powershell
-# scripts/foo.ps1
-$ErrorActionPreference = 'Stop'
-& cargo xtask foo -- @args
-exit $LASTEXITCODE
-```
-
-Exceptions are allowed where the logic genuinely
-can't live in Rust without contortion -- e.g.
-process-cleanup that pokes `Get-CimInstance` or
-`pkill` directly, or bootstrap scripts that run
-*before* `cargo` is available. Document such
-exceptions inline so the next reader knows why the
-file is not a wrapper.
 
 ## Long-running scripts
 
@@ -908,63 +627,15 @@ For any script that runs more than ~30 seconds
   fills, so the lines never reach the monitor and it expires
   silent. Let `grep --line-buffered` be the only filter.
 
-## Lints: `doc_markdown` allowlist via `clippy.toml`
-
-The workspace runs clippy with pedantic lints enabled
-where practical. `clippy::doc_markdown` flags
-identifiers like `PowerShell`, `JSON`, `FFI`,
-`WebSocket`, `macOS`, `GitHub` in doc comments,
-forcing every occurrence to be backticked even when
-the prose reads naturally without backticks.
-
-The template ships a `clippy.toml` at workspace root
-with a curated `doc-valid-idents` allowlist of
-infrastructure terms. The list extends clippy's
-defaults (via the `".."` sentinel as the first entry)
-rather than replacing them. Derived projects should
-**append** their own domain-specific identifiers
-(product names, acronyms, external systems) to that
-file rather than redefining the list.
-
 ## Version source of truth
 
-The project version lives in
-`crates/<name>/Cargo.toml`. Avoid putting the version
-number in README body text or other markdown -- those
-copies drift silently from `Cargo.toml`. If a version
-mention is unavoidable in user-facing prose, embed it
-as a sentinel comment (`<!-- version: 0.5.0 -->`) so a
-script can rewrite both on release, or pull the value
-from `Cargo.toml` via the build -- a CLI binary can use
-`env!("CARGO_PKG_VERSION")`.
+The release version lives in `crates/bombyx/Cargo.toml`.
+Apply the shared version synchronization rules to Bombyx's docs.
 
 ## Supply-chain hygiene
 
-The detail lives in `docs/developer/supply-chain.md`: what each
-of the six guard commands does, why `deny` runs offline in CI
-while `audit` deliberately does not, why the licence file is
-over-inclusive on purpose, and what none of it covers.
-
-Hold these rules without opening that file:
-
-- **Do not adopt a dependency version published fewer than 14
-  days ago without a stated justification.** That window is when
-  a compromised release is most likely still live. Security
-  fixes are exempt. Check a candidate with
-  `cargo xtask dep-age cargo <crate> <version>`; it exits
-  non-zero inside the cooldown. When you adopt a fresh version
-  deliberately, name it in `BOMBYX_DEP_AGE_ALLOW`
-  (`name@version`, comma-separated) so the gate passes and
-  leaves a record of what was waved through.
-- **`Validate OK` does not mean the dependencies were audited.**
-  Inside `validate`, a missing `cargo-audit` or an unreachable
-  advisory DB is a printed warning, so an offline machine is not
-  blocked. The standalone `cargo xtask audit` errors on both,
-  and that is the spelling a release uses.
-- **A lockfile-churning `cargo update` will fail the cooldown
-  gate on transitive crates**, often several at once. That is
-  intended: a bulk update is exactly when a freshly published
-  release slips in. Either wait the window out, bulk-approve the
-  versions you reviewed by listing them in
-  `BOMBYX_DEP_AGE_ALLOW`, or prefer `cargo update -p <crate>`
-  so the flagged set stays small enough to read.
+Apply the shared Rust dependency guidance and
+`docs/developer/supply-chain.md`. This CLI workspace has no npm
+dependency gates. Use `BOMBYX_DEP_AGE_ALLOW` and `BOMBYX_DEP_AGE_STRICT`
+for its dependency cooldown. Run the standalone `cargo xtask audit`
+during release verification so an unavailable database fails.

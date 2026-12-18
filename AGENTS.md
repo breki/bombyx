@@ -27,6 +27,15 @@ Read `docs/architecture.md` for the execution flow and
   Silence leaves the decision open. Resume the dependent work only
   after they answer.
 
+## Pinned Rustbase instructions
+
+Run `bash scripts/check-rustbase-pin.sh` before using shared tooling.
+If it fails, stop and follow the setup instructions in
+`docs/ai-agents/codex.md`. Then read
+`.rustbase/docs/ai-agents/shared-canon.md` and
+`.rustbase/docs/ai-agents/shared-codex.md`. Run the shared workflows
+from the Bombyx worktree using the local project rules.
+
 ## Codex workflows
 
 Use the skills in `.agents/skills`. Use `$architect` for the architecture
@@ -35,8 +44,8 @@ filtered test run. Use `$claude-to-codex` when adapting another Claude
 Code repository for Codex.
 
 Skills shared with Claude keep the same names and link to the canonical
-workflow bodies in `.claude/commands/` and `.claude/skills/`. For those
-workflows:
+local entry points in `.claude/commands/` and `.claude/skills/`.
+Shared procedures are resolved through the pin. For those workflows:
 
 - Use the prompt for `$ARGUMENTS` and the current toolset for file,
   shell, browser and question operations. Claude tool names and

@@ -3,21 +3,7 @@ description: Run tests with minimal agent-friendly output
 allowed-tools: Bash(cargo xtask:*)
 ---
 
-Run tests with agent-friendly output.
-
-## Usage
-
-- `/test` -- run all tests
-- `/test search` -- run tests matching "search"
-
-## Output
-
-**Success:** `Test OK`
-**Failure:** shows only failing tests with assertion
-details
-
-## Implementation
-
-```
-cargo xtask test $ARGUMENTS
-```
+Read `.rustbase/.claude/commands/test.md` in full. Follow the shared
+procedure in the Bombyx worktree using its local settings.
+If the pin is unavailable, see the setup guide in
+`docs/ai-agents/codex.md` before proceeding.
