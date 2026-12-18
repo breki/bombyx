@@ -645,7 +645,7 @@ fn kp(args: &[&OsStr], input: &str) -> Result<String, String> {
         .map_err(|_| format!("keepassxc-cli {what} printed non-UTF-8"))
 }
 
-/// A private directory beside the vault for the draft, the XML
+/// A temporary directory beside the vault for the draft, the XML
 /// and a generated key, removed when dropped.
 ///
 /// Beside the vault rather than in the system temp directory, so
@@ -654,8 +654,8 @@ fn kp(args: &[&OsStr], input: &str) -> Result<String, String> {
 struct WorkDir(PathBuf);
 
 impl WorkDir {
-    /// Creates `.<vault file name>.skeleton` beside `database`,
-    /// readable by its owner only.
+    /// Creates `.<vault file name>.skeleton` beside `database`.
+    /// Uses mode 0700 on Unix and default directory permissions elsewhere.
     fn create(database: &Path) -> Result<Self, String> {
         let file = database
             .file_name()
@@ -665,9 +665,13 @@ impl WorkDir {
         name.push(file);
         name.push(".skeleton");
         let dir = parent.join(name);
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        let builder = {
+            let mut builder = builder;
+            std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+            builder
+        };
         builder.create(&dir).map_err(|e| {
             format!(
                 "cannot create {} ({e}); remove it if a run was \
