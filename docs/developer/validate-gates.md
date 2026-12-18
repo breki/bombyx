@@ -6,6 +6,15 @@ and the command that re-runs it alone. This page is the detail:
 what each gate checks, why they run in the order they do, and why
 the doc gate runs rustdoc twice.
 
+Validation warns when a filesystem used by the checkout, build output,
+or temporary files reports 90% usage or more. It checks when `xtask`
+starts, before coverage, and after the gates, with at most one warning
+per filesystem. The warning is informational. Use the preflight below
+to check space before Cargo builds `xtask`. Filesystem usage can miss a
+tighter workspace quota.
+On Windows the probe measures drive roots. A separate volume mounted
+under a directory needs its own space check.
+
 ## Preflight a local run
 
 Before full validation in a scratch worktree or sandbox, check the
